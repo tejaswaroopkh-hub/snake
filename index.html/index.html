@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Snake+ Stage 3 Fixed</title>
+<style>
+body{margin:0;font-family:Arial;background:radial-gradient(circle at top,#222,#000);color:#fff;display:flex;justify-content:center;align-items:center;height:100vh;}
+.card{background:#121212;padding:20px;border-radius:16px;box-shadow:0 20px 40px rgba(0,0,0,0.6);text-align:center;}
+canvas{display:block;background:#111;margin:10px auto;border-radius:16px;}
+button,select,input{margin-top:10px;padding:10px;width:100%;border-radius:12px;border:none;font-size:15px;cursor:pointer;}
+button{background: linear-gradient(135deg,#2ecc71,#6aff9c);font-weight:bold;}
+.secondary{background:#333;color:#fff;}
+.shop-grid{display:flex;gap:10px;margin-top:10px;}
+.shop-column{flex:1;text-align:center;}
+.locked{opacity:.4;}
+</style>
+</head>
+<body>
+
+<div id="menu" class="card">
+<h1>🐍 Snake+</h1>
+<p>High Scores:</p>
+<p>Easy: <span id="highScoreEasy">0</span> | Medium: <span id="highScoreMedium">0</span> | Hard: <span id="highScoreHard">0</span></p>
+<p>Total Score: <span id="totalScoreText">0</span> | Credits: <span id="creditsText">0</span></p>
+<select id="difficulty">
+<option value="260" data-unlock="0">Easy</option>
+<option value="180" data-unlock="25">Medium (Unlock Easy ≥25)</option>
+<option value="120" data-unlock="50">Hard (Unlock Medium ≥50)</option>
+</select>
+<button onclick="startGame()">▶ Play</button>
+<button class="secondary" onclick="openShop()">🛍 Shop</button>
+<button class="secondary" onclick="openCode()">💳 Redeem Code</button>
+</div>
+
+<div id="game" class="card" style="display:none">
+<div>Score: <span id="score">0</span></div>
+<canvas id="canvas" width="600" height="600"></canvas>
+<button class="secondary" onclick="backToMenu()">⏸ Menu</button>
+</div>
+
+<div id="shop" class="card" style="display:none">
+<h1>🛍 Shop</h1>
+<p>Credits: <span id="shopCredits">0</span></p>
+<div class="shop-grid">
+<div class="shop-column" id="snakeSkins"><h3>Snake</h3></div>
+<div class="shop-column" id="fruitSkins"><h3>Fruit</h3></div>
+<div class="shop-column" id="gridSkins"><h3>Grid</h3></div>
+</div>
+<button class="secondary" onclick="backToMenu()">← Back</button>
+</div>
+
+<div id="code" class="card" style="display:none">
+<h1>💳 Redeem Code</h1>
+<input type="text" id="codeInput" placeholder="Enter code">
+<button onclick="redeemCode()">Redeem</button>
+<button class="secondary" onclick="backToMenu()">← Back</button>
+<p id="codeMsg"></p>
+</div>
+
+<script>
+const canvas=document.getElementById("canvas"),ctx=canvas.getContext("2d");
+const box=20,gridSize=30;
+let snake=[],food,dir="RIGHT",score=0;
+let difficulty=260,lastTime=0;
+let totalScore=+localStorage.getItem("totalScore")||0;
+let credits=+localStorage.getItem("credits")||0;
+let highScoreEasy=+localStorage.getItem("highScoreEasy")||0;
+let highScoreMedium=+localStorage.getItem("highScoreMedium")||0;
+let highScoreHard=+localStorage.getItem("highScoreHard")||0;
+let snakeSkin=localStorage.getItem("snakeSkin")||"green";
+let fruitSkin=localStorage.getItem("fruitSkin")||"apple";
+let gridSkin=localStorage.getItem("gridSkin")||"default";
+let redeemedCodes=JSON.parse(localStorage.getItem("redeemedCodes")||"[]");
+let gameActive=false;
+const difficultySelect=document.getElementById("difficulty");
+
+document.addEventListener("keydown",e=>{
+  if(e.key==="ArrowLeft" && dir!=="RIGHT") dir="LEFT";
+  if(e.key==="ArrowRight" && dir!=="LEFT") dir="RIGHT";
+  if(e.key==="ArrowUp" && dir!=="DOWN") dir="UP";
+  if(e.key==="ArrowDown" && dir!=="UP") dir="DOWN";
+});
+
+function startGame(){
+  const unlock=parseInt(difficultySelect.selectedOptions[0].dataset.unlock);
+  if((difficultySelect.value==180 && highScoreEasy<unlock) || (difficultySelect.value==120 && highScoreMedium<unlock)){
+    alert("Difficulty locked! Reach required score first.");
+    return;
+  }
+  difficulty=+difficultySelect.value;
+  snake=[{x:15*box,y:15*box}]; dir="RIGHT"; score=0;
+  spawnFood();
+  gameActive=true;
+  document.getElementById("menu").style.display="none";
+  document.getElementById("game").style.display="block";
+  requestAnimationFrame(loop);
+}
+
+function spawnFood(){food={x:Math.floor(Math.random()*gridSize)*box,y:Math.floor(Math.random()*gridSize)*box,wobble:0};}
+
+function backToMenu(){
+  if(gameActive){
+    gameActive=false;
+    totalScore+=score;
+    if(difficulty==260) highScoreEasy=Math.max(highScoreEasy,score);
+    if(difficulty==180) highScoreMedium=Math.max(highScoreMedium,score);
+    if(difficulty==120) highScoreHard=Math.max(highScoreHard,score);
+    localStorage.setItem("totalScore",totalScore);
+    localStorage.setItem("credits",credits);
+    localStorage.setItem("highScoreEasy",highScoreEasy);
+    localStorage.setItem("highScoreMedium",highScoreMedium);
+    localStorage.setItem("highScoreHard",highScoreHard);
+  }
+  document.getElementById("game").style.display="none";
+  document.getElementById("shop").style.display="none";
+  document.getElementById("code").style.display="none";
+  document.getElementById("menu").style.display="block";
+  updateMenu();
+}
+
+function updateMenu(){
+  document.getElementById("totalScoreText").innerText=totalScore;
+  document.getElementById("creditsText").innerText=Math.floor(credits);
+  document.getElementById("highScoreEasy").innerText=highScoreEasy;
+  document.getElementById("highScoreMedium").innerText=highScoreMedium;
+  document.getElementById("highScoreHard").innerText=highScoreHard;
+}
+
+function loop(timestamp){
+  if(!gameActive) return;
+  if(!lastTime) lastTime=timestamp;
+  if(timestamp-lastTime>difficulty){
+    update();
+    draw();
+    lastTime=timestamp;
+  }
+  requestAnimationFrame(loop);
+}
+
+function update(){
+  let head={...snake[0]};
+  if(dir==="LEFT") head.x-=box;
+  if(dir==="RIGHT") head.x+=box;
+  if(dir==="UP") head.y-=box;
+  if(dir==="DOWN") head.y+=box;
+  if(head.x<0||head.y<0||head.x>=canvas.width||head.y>=canvas.height||snake.some(s=>s.x===head.x && s.y===head.y)){
+    gameOver(); return;
+  }
+  snake.unshift(head);
+  if(head.x===food.x && head.y===food.y){
+    score++;
+    if(difficulty==260) credits+=1;
+    if(difficulty==180) credits+=1.5;
+    if(difficulty==120) credits+=2;
+    spawnFood();
+  } else snake.pop();
+  document.getElementById("score").innerText=score;
+}
+
+function drawGrid(){
+  for(let x=0;x<gridSize;x++){
+    for(let y=0;y<gridSize;y++){
+      if(gridSkin=="default") ctx.fillStyle=(x+y)%2===0?"#111":"#1a1a1a";
+      if(gridSkin=="silver") ctx.fillStyle=(x+y)%2===0?"#222":"#333";
+      if(gridSkin=="gold") ctx.fillStyle=(x+y)%2===0?"#333":"#444";
+      if(gridSkin=="jungle") ctx.fillStyle=(x+y)%2===0?"#114411":"#226622";
+      if(gridSkin=="aquatic") ctx.fillStyle=(x+y)%2===0?"#113344":"#225577";
+      ctx.fillRect(x*box,y*box,box,box);
+    }
+  }
+}
+
+function drawSnake(){
+  for(let i=snake.length-1;i>=0;i--){
+    let s=snake[i];
+    ctx.beginPath();
+    let gradient=ctx.createRadialGradient(s.x+box/2,s.y+box/2,2,s.x+box/2,s.y+box/2,box/2);
+    if(snakeSkin=="green"){gradient.addColorStop(0,"#8ef18e"); gradient.addColorStop(1,"#2ecc71");}
+    if(snakeSkin=="silver"){gradient.addColorStop(0,"#eee"); gradient.addColorStop(1,"#c0c0c0");}
+    if(snakeSkin=="gold"){gradient.addColorStop(0,"#fff68f"); gradient.addColorStop(1,"#ffd700");}
+    if(snakeSkin=="jungle"){gradient.addColorStop(0,"#44aa44"); gradient.addColorStop(1,"#228833");}
+    if(snakeSkin=="aquatic"){gradient.addColorStop(0,"#66ddff"); gradient.addColorStop(1,"#33bbff");}
+    ctx.fillStyle=gradient;
+    ctx.arc(s.x+box/2,s.y+box/2,box/2-1,0,Math.PI*2);
+    ctx.fill();
+    if(i===0){
+      ctx.fillStyle="#000";
+      ctx.beginPath();
+      ctx.arc(s.x+box/3,s.y+box/3,3,0,Math.PI*2);
+      ctx.arc(s.x+2*box/3,s.y+box/3,3,0,Math.PI*2);
+      ctx.fill();
+      ctx.strokeStyle="red";
+      ctx.beginPath();
+      ctx.moveTo(s.x+box/2,s.y+box);
+      ctx.lineTo(s.x+box/2+3,s.y+box+6);
+      ctx.stroke();
+    }
+  }
+}
+
+function drawFood(){
+  food.wobble+=0.05;
+  let wobbleOffset=Math.sin(food.wobble)*2;
+  ctx.beginPath();
+  if(fruitSkin=="apple") ctx.fillStyle="red";
+  if(fruitSkin=="silver") ctx.fillStyle="#c0c0c0";
+  if(fruitSkin=="gold") ctx.fillStyle="#ffd700";
+  if(fruitSkin=="jungle") ctx.fillStyle="#ff8800";
+  if(fruitSkin=="aquatic") ctx.fillStyle="#33bbff";
+  ctx.arc(food.x+box/2,food.y+box/2+wobbleOffset,box/2-2,0,Math.PI*2);
+  ctx.fill();
+}
+
+function draw(){drawGrid(); drawFood(); drawSnake();}
+
+function gameOver(){alert("Game Over! Score: "+score); backToMenu();}
+
+// SHOP
+function openShop(){
+  document.getElementById("menu").style.display="none";
+  document.getElementById("shop").style.display="block";
+  document.getElementById("shopCredits").innerText=Math.floor(credits);
+  populateShop();
+}
+
+function populateShop(){
+  const snakeSkinsEl=document.getElementById("snakeSkins");
+  const fruitSkinsEl=document.getElementById("fruitSkins");
+  const gridSkinsEl=document.getElementById("gridSkins");
+  snakeSkinsEl.innerHTML="<h3>Snake</h3>";
+  fruitSkinsEl.innerHTML="<h3>Fruit</h3>";
+  gridSkinsEl.innerHTML="<h3>Grid</h3>";
+  const skins=[{name:"green",unlock:0},{name:"silver",unlock:25},{name:"gold",unlock:50},{name:"jungle",unlock:200},{name:"aquatic",unlock:500}];
+  skins.forEach(s=>{
+    let btn=document.createElement("button"); btn.innerText=s.name;
+    btn.onclick=()=>{snakeSkin=s.name;localStorage.setItem("snakeSkin",snakeSkin); alert("Snake skin applied");};
+    snakeSkinsEl.appendChild(btn);
+    let fbtn=document.createElement("button"); fbtn.innerText=s.name;
+    fbtn.onclick=()=>{fruitSkin=s.name;localStorage.setItem("fruitSkin",fruitSkin); alert("Fruit skin applied");};
+    fruitSkinsEl.appendChild(fbtn);
+    let gbtn=document.createElement("button"); gbtn.innerText=s.name;
+    gbtn.onclick=()=>{gridSkin=s.name;localStorage.setItem("gridSkin",gridSkin); alert("Grid skin applied");};
+    gridSkinsEl.appendChild(gbtn);
+  });
+}
+
+// CODE REDEMPTION
+function openCode(){document.getElementById("menu").style.display="none";document.getElementById("code").style.display="block";document.getElementById("codeMsg").innerText="";}
+function redeemCode(){
+  const code=document.getElementById("codeInput").value.toUpperCase();
+  if(redeemedCodes.includes(code)){document.getElementById("codeMsg").innerText="Code already redeemed!";return;}
+  if(code==="FREELOOT"){
+    credits+=1000;
+    totalScore+=100;
+    highScoreEasy=1000; highScoreMedium=1000; highScoreHard=1000;
+    snakeSkin="aquatic"; fruitSkin="aquatic"; gridSkin="aquatic";
+    difficultySelect.querySelectorAll("option")[1].disabled=false;
+    difficultySelect.querySelectorAll("option")[2].disabled=false;
+    redeemedCodes.push(code);
+    localStorage.setItem("redeemedCodes",JSON.stringify(redeemedCodes));
+    localStorage.setItem("credits",credits);
+    localStorage.setItem("totalScore",totalScore);
+    localStorage.setItem("highScoreEasy",highScoreEasy);
+    localStorage.setItem("highScoreMedium",highScoreMedium);
+    localStorage.setItem("highScoreHard",highScoreHard);
+    localStorage.setItem("snakeSkin",snakeSkin);
+    localStorage.setItem("fruitSkin",fruitSkin);
+    localStorage.setItem("gridSkin",gridSkin);
+    updateMenu();
+    document.getElementById("codeMsg").innerText="FREELOOT redeemed! All skins & difficulties unlocked!";
+  }else document.getElementById("codeMsg").innerText="Invalid code!";
+}
+</script>
+</body>
+</html>
